@@ -129,63 +129,156 @@ class _RequestWidgetState extends State<RequestWidget> {
     var request = widget.request;
     var response = widget.response.get() ?? request.response;
     String path = widget.displayDomain ? request.domainPath : request.path;
-    String title = '${request.method.name} $path';
-
-    var time = formatDate(request.requestTime, [HH, ':', nn, ':', ss]);
-    String contentType = response?.contentType.name.toUpperCase() ?? '';
-    var packagesSize = getPackagesSize(request, response);
+    bool selectedInSelectionMode = widget.multiSelectController.contains(request.requestId);
 
     var requestColor = color(path);
-    bool selectedInSelectionMode = widget.multiSelectController.contains(request.requestId);
-    return GestureDetector(
-        onLongPress: () {
-          if (!selectionMode) {
-            widget.multiSelectController.enterSelectionMode(widget.request.requestId);
-          }
-        },
-        onSecondaryTap: contextualMenu,
-        child: ListTile(
-            minLeadingWidth: 5,
-            textColor: requestColor,
-            selectedColor: requestColor,
-            selectedTileColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
-            leading: _leading(requestColor),
-            trailing: widget.trailing,
-            title: Text(title.fixAutoLines(), overflow: TextOverflow.ellipsis, maxLines: 2),
-            subtitle: Container(
-                padding: const EdgeInsets.only(top: 3),
-                child: Text.rich(
-                    maxLines: 1,
-                    TextSpan(
-                      children: [
-                        TextSpan(text: '#${widget.index} ', style: const TextStyle(fontSize: 11, color: Colors.teal)),
-                        TextSpan(
-                            text:
-                                '$time - [${response?.status.code ?? ''}]  $contentType $packagesSize ${response?.costTime() ?? ''}',
-                            style: const TextStyle(fontSize: 11, color: Colors.grey))
-                      ],
-                    ))),
-            selected: selected || selectedInSelectionMode,
-            dense: true,
-            visualDensity: const VisualDensity(vertical: -4),
-            contentPadding: EdgeInsets.only(left: selectedInSelectionMode ? 6 : 28),
-            onTap: onClick));
+    final isSelected = selected || selectedInSelectionMode;
+
+    return MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+            onTap: onClick,
+            onLongPress: () {
+              if (!selectionMode) {
+                widget.multiSelectController.enterSelectionMode(widget.request.requestId);
+              }
+            },
+            onSecondaryTap: contextualMenu,
+            child: Container(
+                height: 36,
+                padding: EdgeInsets.only(left: selectedInSelectionMode ? 6 : 12, right: 8),
+                color: isSelected
+                    ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.08)
+                    : Colors.transparent,
+                child: Row(children: [
+                  if (selectedInSelectionMode) ...[
+                    Icon(Icons.check_box_outlined, size: 16, color: Theme.of(context).colorScheme.primary),
+                    const SizedBox(width: 6),
+                  ],
+                  _buildStatusIndicator(response),
+                  const SizedBox(width: 6),
+                  _buildMethodBadge(request.method),
+                  const SizedBox(width: 6),
+                  Expanded(
+                      child: Text(
+                    path,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 12.5,
+                        color: requestColor ?? Theme.of(context).textTheme.bodyMedium?.color,
+                        decoration: TextDecoration.none),
+                  )),
+                  const SizedBox(width: 12),
+                  _buildStatusCode(response),
+                  const SizedBox(width: 10),
+                  _buildContentType(response),
+                  const SizedBox(width: 10),
+                  _buildSize(request, response),
+                  const SizedBox(width: 10),
+                  _buildTime(request),
+                  if (widget.trailing != null) ...[const SizedBox(width: 6), widget.trailing!],
+                ])))));
   }
 
-  Widget _leading(Color? requestColor) {
-    bool selectedInSelectionMode = widget.multiSelectController.contains(widget.request.requestId);
-
-    var icon = getIcon(widget.response.get() ?? widget.request.response, color: requestColor);
-    if (!selectedInSelectionMode) {
-      return icon;
+  Widget _buildStatusIndicator(HttpResponse? response) {
+    Color dotColor;
+    if (response == null) {
+      dotColor = Colors.grey;
+    } else if (response.status.code < 0) {
+      dotColor = Colors.orange;
+    } else if (response.status.code >= 400) {
+      dotColor = Colors.orange;
+    } else {
+      dotColor = Colors.green;
     }
+    return Container(
+      width: 8,
+      height: 8,
+      decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+    );
+  }
 
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      Icon(selectedInSelectionMode ? Icons.check_box_outlined : Icons.check_box_outline_blank_outlined,
-          size: 18, color: selectedInSelectionMode ? Theme.of(context).colorScheme.primary : Colors.grey),
-      const SizedBox(width: 4),
-      icon,
-    ]);
+  Widget _buildMethodBadge(HttpMethod method) {
+    final methodColor = _getMethodColor(method);
+    return Container(
+      width: 52,
+      alignment: Alignment.center,
+      child: Text(method.name,
+          style: TextStyle(
+              fontSize: 11, fontWeight: FontWeight.w700, color: methodColor, decoration: TextDecoration.none)),
+    );
+  }
+
+  Color _getMethodColor(HttpMethod method) {
+    switch (method) {
+      case HttpMethod.get:
+        return Colors.green.shade700;
+      case HttpMethod.post:
+        return Colors.orange.shade700;
+      case HttpMethod.put:
+        return Colors.blue.shade700;
+      case HttpMethod.patch:
+        return Colors.purple.shade700;
+      case HttpMethod.delete:
+        return Colors.red.shade700;
+      case HttpMethod.options:
+        return Colors.teal.shade700;
+      case HttpMethod.head:
+        return Colors.indigo.shade700;
+      default:
+        return Colors.grey.shade700;
+    }
+  }
+
+  Widget _buildStatusCode(HttpResponse? response) {
+    if (response == null) {
+      return const SizedBox(width: 50, child: Text('', style: TextStyle(fontSize: 11, decoration: TextDecoration.none)));
+    }
+    final code = response.status.code;
+    Color statusColor;
+    if (code < 0) {
+      statusColor = Colors.red;
+    } else if (code >= 200 && code < 300) {
+      statusColor = Colors.green;
+    } else if (code >= 300 && code < 400) {
+      statusColor = Colors.blue;
+    } else if (code >= 400) {
+      statusColor = Colors.red;
+    } else {
+      statusColor = Colors.grey;
+    }
+    return SizedBox(
+        width: 42,
+        child: Text(code < 0 ? 'ERR' : '$code',
+            style: TextStyle(
+                fontSize: 11, fontWeight: FontWeight.w600, color: statusColor, decoration: TextDecoration.none)));
+  }
+
+  Widget _buildContentType(HttpResponse? response) {
+    final contentType = response?.contentType.name.toUpperCase() ?? '';
+    return SizedBox(
+        width: 56,
+        child: Text(contentType,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 11, color: Colors.grey, decoration: TextDecoration.none)));
+  }
+
+  Widget _buildSize(HttpRequest request, HttpResponse? response) {
+    final packagesSize = getPackagesSize(request, response);
+    return SizedBox(
+        width: 70,
+        child: Text(packagesSize,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 11, color: Colors.grey, decoration: TextDecoration.none)));
+  }
+
+  Widget _buildTime(HttpRequest request) {
+    var time = formatDate(request.requestTime, [HH, ':', nn, ':', ss]);
+    return SizedBox(
+        width: 58,
+        child: Text(time,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 11, color: Colors.grey, decoration: TextDecoration.none)));
   }
 
   Color? color(String url) {

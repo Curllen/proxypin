@@ -124,33 +124,108 @@ class RequestSequenceState extends State<RequestSequence> with AutomaticKeepAliv
   Widget build(BuildContext context) {
     super.build(context);
 
-    return ListView.separated(
-      cacheExtent: 1000,
-      separatorBuilder: (context, index) => Divider(thickness: 0.2, height: 0, color: Theme.of(context).dividerColor),
-      itemCount: view.length,
-      itemBuilder: (context, index) {
-        final request = view.elementAt(index);
-        final requestId = request.requestId;
-        final key = rowKeys.putIfAbsent(requestId, () => GlobalKey());
-        return RequestWidget(
-          key: key,
-          request,
-          index: sortDesc ? view.length - index : index,
-          trailing: appIcon(request),
-          proxyServer: widget.proxyServer,
-          displayDomain: widget.displayDomain,
-          multiSelectController: selectionController,
-          selectionHandlers: widget.selectionHandlers,
-          remove: (requestWidget) {
-            setState(() {
-              view.remove(requestWidget.request);
-              rowKeys.remove(requestWidget.request.requestId);
-              widget.onRemove?.call([requestWidget.request]);
-            });
-          },
-        );
-      },
-    );
+    return Column(children: [
+      _buildHeader(),
+      Divider(thickness: 0.5, height: 0.5, color: Theme.of(context).dividerColor),
+      Expanded(
+          child: ListView.separated(
+        cacheExtent: 1000,
+        separatorBuilder: (context, index) =>
+            Divider(thickness: 0.2, height: 0, color: Theme.of(context).dividerColor),
+        itemCount: view.length,
+        itemBuilder: (context, index) {
+          final request = view.elementAt(index);
+          final requestId = request.requestId;
+          final key = rowKeys.putIfAbsent(requestId, () => GlobalKey());
+          return RequestWidget(
+            key: key,
+            request,
+            index: sortDesc ? view.length - index : index,
+            trailing: appIcon(request),
+            proxyServer: widget.proxyServer,
+            displayDomain: widget.displayDomain,
+            multiSelectController: selectionController,
+            selectionHandlers: widget.selectionHandlers,
+            remove: (requestWidget) {
+              setState(() {
+                view.remove(requestWidget.request);
+                rowKeys.remove(requestWidget.request.requestId);
+                widget.onRemove?.call([requestWidget.request]);
+              });
+            },
+          );
+        },
+      )),
+    ]);
+  }
+
+  Widget _buildHeader() {
+    return Container(
+        height: 28,
+        padding: const EdgeInsets.only(left: 6, right: 8),
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        child: Row(children: [
+          _headerCell('', width: 14),
+          const SizedBox(width: 6),
+          _headerCell(localizations.requestMethod, width: 52, onTap: () => _sortBy('method')),
+          const SizedBox(width: 6),
+          Expanded(child: _headerCell('URL')),
+          const SizedBox(width: 12),
+          _headerCell(localizations.statusCode, width: 42, onTap: () => _sortBy('status')),
+          const SizedBox(width: 10),
+          _headerCell(localizations.type, width: 56),
+          const SizedBox(width: 10),
+          _headerCell('Size', width: 70, onTap: () => _sortBy('size')),
+          const SizedBox(width: 10),
+          _headerCell(localizations.time, width: 58, onTap: () => _sortBy('time')),
+        ]));
+  }
+
+  Widget _headerCell(String text, {double? width, VoidCallback? onTap}) {
+    return GestureDetector(
+        onTap: onTap,
+        child: SizedBox(
+            width: width,
+            child: Text(text,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: Theme.of(context).textTheme.bodySmall?.color,
+                    decoration: TextDecoration.none))));
+  }
+
+  void _sortBy(String column) {
+    setState(() {
+      switch (column) {
+        case 'method':
+          view = Queue.of(view.toList()
+            ..sort((a, b) => sortDesc ? a.method.name.compareTo(b.method.name) : b.method.name.compareTo(a.method.name)));
+          break;
+        case 'status':
+          view = Queue.of(view.toList()
+            ..sort((a, b) {
+              final sa = a.response?.status.code ?? -1;
+              final sb = b.response?.status.code ?? -1;
+              return sortDesc ? sa.compareTo(sb) : sb.compareTo(sa);
+            }));
+          break;
+        case 'size':
+          view = Queue.of(view.toList()
+            ..sort((a, b) {
+              final sa = (a.packageSize ?? 0) + (a.response?.packageSize ?? 0);
+              final sb = (b.packageSize ?? 0) + (b.response?.packageSize ?? 0);
+              return sortDesc ? sa.compareTo(sb) : sb.compareTo(sa);
+            }));
+          break;
+        case 'time':
+          view = Queue.of(view.toList()
+            ..sort((a, b) =>
+                sortDesc ? a.requestTime.compareTo(b.requestTime) : b.requestTime.compareTo(a.requestTime)));
+          break;
+      }
+      sortDesc = !sortDesc;
+    });
   }
 
   Widget? appIcon(HttpRequest request) {
