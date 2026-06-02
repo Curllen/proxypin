@@ -167,17 +167,17 @@ class RequestSequenceState extends State<RequestSequence> with AutomaticKeepAliv
         child: Row(children: [
           _headerCell('', width: 14),
           const SizedBox(width: 6),
-          _headerCell(localizations.requestMethod, width: 52, onTap: () => _sortBy('method')),
-          const SizedBox(width: 6),
+          _headerCell(localizations.requestMethod, width: 44, onTap: () => _sortBy('method')),
+          const SizedBox(width: 8),
           Expanded(child: _headerCell('URL')),
-          const SizedBox(width: 12),
-          _headerCell(localizations.statusCode, width: 42, onTap: () => _sortBy('status')),
           const SizedBox(width: 10),
           _headerCell(localizations.type, width: 56),
           const SizedBox(width: 10),
+          _headerCell(localizations.statusCode, width: 42, onTap: () => _sortBy('status')),
+          const SizedBox(width: 8),
+          _headerCell(localizations.duration, width: 52, onTap: () => _sortBy('duration')),
+          const SizedBox(width: 8),
           _headerCell('Size', width: 70, onTap: () => _sortBy('size')),
-          const SizedBox(width: 10),
-          _headerCell(localizations.time, width: 58, onTap: () => _sortBy('time')),
         ]));
   }
 
@@ -186,13 +186,18 @@ class RequestSequenceState extends State<RequestSequence> with AutomaticKeepAliv
         onTap: onTap,
         child: SizedBox(
             width: width,
-            child: Text(text,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: Theme.of(context).textTheme.bodySmall?.color,
-                    decoration: TextDecoration.none))));
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Flexible(
+                  child: Text(text,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: Theme.of(context).textTheme.bodySmall?.color,
+                          decoration: TextDecoration.none))),
+              if (onTap != null)
+                Icon(Icons.arrow_drop_down, size: 12, color: Theme.of(context).textTheme.bodySmall?.color),
+            ])));
   }
 
   void _sortBy(String column) {
@@ -210,6 +215,14 @@ class RequestSequenceState extends State<RequestSequence> with AutomaticKeepAliv
               return sortDesc ? sa.compareTo(sb) : sb.compareTo(sa);
             }));
           break;
+        case 'duration':
+          view = Queue.of(view.toList()
+            ..sort((a, b) {
+              final da = a.response?.responseTime.difference(a.requestTime).inMilliseconds ?? 0;
+              final db = b.response?.responseTime.difference(b.requestTime).inMilliseconds ?? 0;
+              return sortDesc ? da.compareTo(db) : db.compareTo(da);
+            }));
+          break;
         case 'size':
           view = Queue.of(view.toList()
             ..sort((a, b) {
@@ -217,11 +230,6 @@ class RequestSequenceState extends State<RequestSequence> with AutomaticKeepAliv
               final sb = (b.packageSize ?? 0) + (b.response?.packageSize ?? 0);
               return sortDesc ? sa.compareTo(sb) : sb.compareTo(sa);
             }));
-          break;
-        case 'time':
-          view = Queue.of(view.toList()
-            ..sort((a, b) =>
-                sortDesc ? a.requestTime.compareTo(b.requestTime) : b.requestTime.compareTo(a.requestTime)));
           break;
       }
       sortDesc = !sortDesc;

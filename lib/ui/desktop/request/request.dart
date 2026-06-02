@@ -110,6 +110,7 @@ class _RequestWidgetState extends State<RequestWidget> {
   }
 
   bool selected = false;
+  bool _isHovered = false;
 
   Color? highlightColor; //高亮颜色
 
@@ -136,6 +137,8 @@ class _RequestWidgetState extends State<RequestWidget> {
 
     return MouseRegion(
         cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _isHovered = true),
+        onExit: (_) => setState(() => _isHovered = false),
         child: GestureDetector(
             onTap: onClick,
             onLongPress: () {
@@ -144,12 +147,15 @@ class _RequestWidgetState extends State<RequestWidget> {
               }
             },
             onSecondaryTap: contextualMenu,
-            child: Container(
+            child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
                 height: 36,
                 padding: EdgeInsets.only(left: selectedInSelectionMode ? 6 : 12, right: 8),
                 color: isSelected
                     ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.08)
-                    : Colors.transparent,
+                    : _isHovered
+                        ? Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5)
+                        : Colors.transparent,
                 child: Row(children: [
                   if (selectedInSelectionMode) ...[
                     Icon(Icons.check_box_outlined, size: 16, color: Theme.of(context).colorScheme.primary),
@@ -158,7 +164,7 @@ class _RequestWidgetState extends State<RequestWidget> {
                   _buildStatusIndicator(response),
                   const SizedBox(width: 6),
                   _buildMethodBadge(request.method),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 8),
                   Expanded(
                       child: Text(
                     path,
@@ -168,14 +174,14 @@ class _RequestWidgetState extends State<RequestWidget> {
                         color: requestColor ?? Theme.of(context).textTheme.bodyMedium?.color,
                         decoration: TextDecoration.none),
                   )),
-                  const SizedBox(width: 12),
-                  _buildStatusCode(response),
                   const SizedBox(width: 10),
                   _buildContentType(response),
                   const SizedBox(width: 10),
+                  _buildStatusCode(response),
+                  const SizedBox(width: 8),
+                  _buildDuration(request, response),
+                  const SizedBox(width: 8),
                   _buildSize(request, response),
-                  const SizedBox(width: 10),
-                  _buildTime(request),
                   if (widget.trailing != null) ...[const SizedBox(width: 6), widget.trailing!],
                 ])))));
   }
@@ -201,11 +207,16 @@ class _RequestWidgetState extends State<RequestWidget> {
   Widget _buildMethodBadge(HttpMethod method) {
     final methodColor = _getMethodColor(method);
     return Container(
-      width: 52,
+      width: 44,
+      height: 20,
+      decoration: BoxDecoration(
+        color: methodColor.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(4),
+      ),
       alignment: Alignment.center,
       child: Text(method.name,
           style: TextStyle(
-              fontSize: 11, fontWeight: FontWeight.w700, color: methodColor, decoration: TextDecoration.none)),
+              fontSize: 10, fontWeight: FontWeight.w700, color: methodColor, decoration: TextDecoration.none)),
     );
   }
 
@@ -255,12 +266,21 @@ class _RequestWidgetState extends State<RequestWidget> {
   }
 
   Widget _buildContentType(HttpResponse? response) {
-    final contentType = response?.contentType.name.toUpperCase() ?? '';
+    if (response == null) {
+      return const SizedBox(width: 56);
+    }
+    final type = response.contentType;
+    final icon = contentMap[type] ?? Icons.http;
     return SizedBox(
         width: 56,
-        child: Text(contentType,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 11, color: Colors.grey, decoration: TextDecoration.none)));
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 12, color: Colors.grey),
+          const SizedBox(width: 2),
+          Expanded(
+              child: Text(type.name.toUpperCase(),
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11, color: Colors.grey, decoration: TextDecoration.none))),
+        ]));
   }
 
   Widget _buildSize(HttpRequest request, HttpResponse? response) {
@@ -272,11 +292,11 @@ class _RequestWidgetState extends State<RequestWidget> {
             style: const TextStyle(fontSize: 11, color: Colors.grey, decoration: TextDecoration.none)));
   }
 
-  Widget _buildTime(HttpRequest request) {
-    var time = formatDate(request.requestTime, [HH, ':', nn, ':', ss]);
+  Widget _buildDuration(HttpRequest request, HttpResponse? response) {
+    final duration = response?.costTime() ?? '';
     return SizedBox(
-        width: 58,
-        child: Text(time,
+        width: 52,
+        child: Text(duration,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 11, color: Colors.grey, decoration: TextDecoration.none)));
   }
